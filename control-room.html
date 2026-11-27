@@ -1201,7 +1201,6 @@
 			const p=this.panels[id], x=p.cv.getContext('2d');
 			x.setTransform(p.k,0,0,p.k,0,0); x.clearRect(0,0,p.w,p.h);
 			x.fillStyle=this.C.bg; x.fillRect(0,0,p.w,p.h);
-			if(id[0]==='d'){ x.strokeStyle='rgba(255,255,255,0.13)'; x.lineWidth=1; x.strokeRect(1.5,1.5,p.w-3,p.h-3); }
 			x.textAlign='start'; x.textBaseline='alphabetic'; p.zones=[];
 			return x;
 		},
@@ -1409,22 +1408,45 @@
 			const ret=new T.MeshBasicMaterial({color:'#0a0a0b',side:T.DoubleSide});
 			[SA,-SA].forEach(b=>{ const m=new T.Mesh(new T.PlaneGeometry(R-SR,SH),ret), rr=(R+SR)/2;
 				m.position.set(rr*Math.sin(b*D),SH/2,-rr*Math.cos(b*D)); m.rotation.y=(90-b)*D; scn.add(m); });
-			/* ── desk: four inclined facets on a curved plinth, one facet per card ── */
-			const slabM=new T.MeshStandardMaterial({color:'#111214',roughness:0.55,metalness:0.4});
-			this.DESK.forEach(([b,w])=>{ const g=new T.Group(); g.rotation.order='YXZ';
-				g.position.set(1.15*Math.sin(b*D),0.97,-1.15*Math.cos(b*D)); g.rotation.y=-b*D; g.rotation.x=-52*D;
-				const slab=new T.Mesh(new T.BoxGeometry(w+0.045,0.50,0.03),slabM); slab.position.z=-0.019; g.add(slab);
-				const lip=new T.Mesh(new T.BoxGeometry(w+0.045,0.007,0.007),lamp); lip.position.set(0,-0.25,-0.037); g.add(lip);
-				scn.add(g); });
+			/* ── desk: ONE continuous curved screen, inclined 38°, wrapping round the operator ──
+			   A strip of a cone about the vertical axis through the standing spot. Each card is a patch of
+			   the same cone, laid out so its width is true in metres on every row (a row at radius r spans
+			   w/r radians), so text is never stretched. Patches nearly touch at the near edge and the black
+			   between them is the same black as the cards: no frames, no seams. */
+			const DK=this.DESK_GEO, deskPt=(bear,sl,lift)=>{ const r=DK.R+sl*DK.ca-lift*DK.sa, y=DK.Y+sl*DK.sa+lift*DK.ca;
+				return [r*Math.sin(bear),y,-r*Math.cos(bear)]; };
+			const strip=(fnBear,s0,s1,nx,ny,lift)=>{ const pos=[], uv=[], idx=[];
+				for(let j=0;j<=ny;j++){ const sl=s0+(s1-s0)*j/ny;
+					for(let i=0;i<=nx;i++){ pos.push(...deskPt(fnBear(i/nx,sl),sl,lift)); uv.push(i/nx,j/ny); } }
+				for(let j=0;j<ny;j++) for(let i=0;i<nx;i++){ const a=j*(nx+1)+i, b=a+1, c=a+nx+1, d=c+1; idx.push(a,b,c, b,d,c); }
+				const g=new T.BufferGeometry(); g.setAttribute('position',new T.Float32BufferAttribute(pos,3)); g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+				g.setIndex(idx); g.computeBoundingSphere(); return g; };
+			const HS=DK.L/2, SPAN=63*D;
+			const base=new T.Mesh(strip((u)=>-SPAN+2*SPAN*u,-HS-0.012,HS+0.012,96,6,-0.003),
+				new T.MeshBasicMaterial({color:'#050607',side:T.DoubleSide,toneMapped:false}));
+			scn.add(base);
+			this.DESK.forEach(([b,w],k)=>{ const el=document.getElementById(['d-sat','d-alert','d-time','d-find'][k]); if(!el) return;
+				const g=strip((u,sl)=>b*D+(u-0.5)*w/(DK.R+sl*DK.ca),-HS,HS,40,6,0);
+				const put=()=>{ const m=el.getObject3D('mesh'); if(!m){ el.addEventListener('object3dset',put,{once:true}); return; }
+					m.geometry.dispose(); m.geometry=g; };
+				put(); });
+			/* near edge: a hairline of warm light over a 2 cm dark fascia */
+			const r0=DK.R-HS*DK.ca, y0=DK.Y-HS*DK.sa;
+			const fascia=new T.Mesh(new T.CylinderGeometry(r0,r0,0.02,96,1,true,(180-63)*D,126*D),new T.MeshBasicMaterial({color:'#030304',side:T.DoubleSide}));
+			fascia.position.y=y0-0.01; scn.add(fascia);
+			const hair=new T.Mesh(new T.CylinderGeometry(r0+0.001,r0+0.001,0.0025,96,1,true,(180-63)*D,126*D),new T.MeshBasicMaterial({color:'#7a6a52',side:T.DoubleSide}));
+			hair.position.y=y0-0.0015; scn.add(hair);
 			const plTex=paint(256,128,(x)=>{ x.fillStyle='#0b0b0c'; x.fillRect(0,0,256,128);
 				const g=x.createLinearGradient(0,128,0,96); g.addColorStop(0,'rgba('+WARM+',0.22)'); g.addColorStop(1,'rgba('+WARM+',0)'); x.fillStyle=g; x.fillRect(0,96,256,32);
 				x.fillStyle='#000'; x.fillRect(0,120,256,8); });
-			const pl=new T.Mesh(new T.CylinderGeometry(1.22,1.22,1.0,48,1,true,120*D,120*D),basic(plTex,T.DoubleSide)); pl.position.y=0.5; scn.add(pl);
+			const pl=new T.Mesh(new T.CylinderGeometry(1.22,1.22,1.0,48,1,true,(180-63)*D,126*D),basic(plTex,T.DoubleSide)); pl.position.y=0.5; scn.add(pl);
 			/* ── globe pedestal trim ── */
 			const trim=new T.Mesh(new T.TorusGeometry(0.30,0.005,6,64),lamp); trim.rotation.x=Math.PI/2; trim.position.set(0,0.523,GZ); scn.add(trim);
 		},
 		/* card bearings (° right of straight ahead) and widths (m); the scene markup uses the same numbers */
 		DESK:[[-43,0.6],[-12.5,0.4],[12.5,0.4],[43,0.6]],
+		/* centre radius and height of the desk strip, slant depth, incline 38° above horizontal */
+		DESK_GEO:{R:1.15,Y:0.97,L:0.45,ca:Math.cos(38*Math.PI/180),sa:Math.sin(38*Math.PI/180)},
 		buildFloor(){
 			const T=this.THREE, cv=document.createElement('canvas'); cv.width=cv.height=1024;
 			const x=cv.getContext('2d'), M=1024/8.4, O=512, GZ=O-1.75*M, WARM='255,206,160';
@@ -1437,7 +1459,7 @@
 			x.fillStyle=g; x.fillRect(0,0,1024,1024);
 			const glow=(r,half)=>{ [[46,0.022],[22,0.04],[7,0.08]].forEach(([lw,a])=>{ x.strokeStyle='rgba('+WARM+','+a+')'; x.lineWidth=lw;
 				x.beginPath(); x.arc(O,O,r*M,(-half-90)*Math.PI/180,(half-90)*Math.PI/180); x.stroke(); }); };
-			glow(1.19,60); glow(3.26,57.5);
+			glow(1.19,63); glow(3.26,57.5);
 			const tex=new T.CanvasTexture(cv); tex.colorSpace=T.SRGBColorSpace; tex.anisotropy=4;
 			const fl=document.getElementById('vr-floor');
 			const apply=()=>{ const m=fl.getObject3D('mesh'); if(!m){fl.addEventListener('object3dset',apply,{once:true});return;}
@@ -1807,7 +1829,6 @@
 			const p=this.panels['d-alert']; if(!p) return;
 			const x=this.card('d-alert'), C=this.C, sample=this.caIsSample(), now=this.bridge?this.bridge.ms():Date.now();
 			const act=this.caMode?this.caFull.find(q=>q.i===this.caActive):null, top=act?act.p:(this.caList.length?this.caList[0].p:null), hot=!!top&&!sample;
-			if(hot&&!this.caMode){ x.fillStyle='rgba(200,84,79,0.07)'; x.fillRect(2,2,p.w-4,p.h-4); }
 			this.F(x,16,1); x.fillStyle=this.caMode?C.acc:(sample?C.amb:(hot?C.red:C.dim));
 			x.fillText(this.caMode?'3-D VIEW OPEN':(sample?'SAMPLE DATA · FEED OFF':(hot?'CONJUNCTION ALERT':'CONJUNCTION WATCH')),14,30);
 			if(top){
@@ -8983,12 +9004,12 @@ window.addEventListener('load',async()=>{
 		<!-- +44.2° · GROUND TRACK · GEO IN VIEW · FEEDS · 1.20 m wide -->
 		<a-plane id="vr-p-gt" class="clickable" position="2.231 1.65 -2.294" rotation="0 -44.2 0" width="1.20" height="1.20"></a-plane>
 
-		<!-- ═══ DESK · four inclined cards in one line, about 1.3 m from the eye, tilted 38° ═══ -->
-		<!-- yaw on the parent, tilt on the child: a single "x y 0" Euler pitches about the WORLD x axis -->
-		<a-entity position="-0.784 0.97 -0.841" rotation="0 43 0"><a-plane id="d-sat" class="clickable" rotation="-52 0 0" width="0.60" height="0.45"></a-plane></a-entity>   <!-- SATELLITE CARD -->
-		<a-entity position="-0.249 0.97 -1.123" rotation="0 12.5 0"><a-plane id="d-alert" class="clickable" rotation="-52 0 0" width="0.40" height="0.45"></a-plane></a-entity>   <!-- ALERT -->
-		<a-entity position="0.249 0.97 -1.123" rotation="0 -12.5 0"><a-plane id="d-time" class="clickable" rotation="-52 0 0" width="0.40" height="0.45"></a-plane></a-entity>   <!-- TIME -->
-		<a-entity position="0.784 0.97 -0.841" rotation="0 -43 0"><a-plane id="d-find" class="clickable" rotation="-52 0 0" width="0.60" height="0.45"></a-plane></a-entity>   <!-- FIND AND FILTER -->
+		<!-- ═══ DESK · one continuous curved screen, about 1.3 m from the eye, inclined 38° ═══ -->
+		<!-- the four desk cards: their curved geometry is built in buildRoom on one continuous strip -->
+		<a-plane id="d-sat" class="clickable" width="0.60" height="0.45"></a-plane>
+		<a-plane id="d-alert" class="clickable" width="0.40" height="0.45"></a-plane>
+		<a-plane id="d-time" class="clickable" width="0.40" height="0.45"></a-plane>
+		<a-plane id="d-find" class="clickable" width="0.60" height="0.45"></a-plane>
 
 		<!-- briefing: tap it to begin -->
 		<a-plane id="intro-panel" class="clickable" position="0 1.62 -0.92" width="1.28" height="0.80"></a-plane>
